@@ -2,6 +2,13 @@ import { useState, useEffect, useRef } from 'react'
 import { useParams, Link, useNavigate } from 'react-router-dom'
 import Footer from '../components/Footer'
 import { supabase } from '../lib/supabase'
+import heroTH from '../assets/hero-th.jpg'
+import heroJP from '../assets/hero-jp.jpg'
+import heroPH from '../assets/hero-ph.jpg'
+import heroID from '../assets/hero-id.jpg'
+import heroMY from '../assets/hero-my.jpg'
+
+const HERO_IMAGES = { TH: heroTH, JP: heroJP, PH: heroPH, ID: heroID, MY: heroMY }
 
 /* ─── Per-country mock data ─── */
 const POOLS = {
@@ -283,154 +290,160 @@ export default function PoolDetail() {
 
         {/* ── COUNTRY HERO ── */}
         <section className="px-6 pt-4 pb-6">
-          <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
+          <div className="max-w-7xl mx-auto">
 
-            {/* Stats — left 2 cols */}
-            <div className="lg:col-span-2">
-              <div className="flex items-center gap-4 mb-6">
-                <span className="text-5xl">{pool.flag}</span>
-                <div>
-                  <p className="font-sans text-xs font-semibold uppercase tracking-widest text-clay mb-1">Country Pod</p>
-                  <h1 className="font-display font-bold text-soil" style={{ fontSize: 'clamp(2rem,4vw,2.8rem)' }}>
-                    {pool.name}
-                  </h1>
-                </div>
-              </div>
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
 
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-                {[
-                  { label: 'Pod reserve',  value: usd(pool.reserve) },
-                  { label: 'Members',      value: pool.members       },
-                  { label: `≈ ${pool.local.code}`, value: Math.round(pool.reserve / 100 * pool.local.rate).toLocaleString() },
-                  { label: 'NGO partners', value: pool.ngos.length   },
-                ].map(({ label, value }) => (
-                  <div key={label} className="bg-white rounded-2xl p-4 border border-soil/5" style={{ boxShadow: '0 2px 12px rgba(44,24,16,0.06)' }}>
-                    <p className="font-sans text-xs uppercase tracking-wider font-medium text-clay mb-0.5">{label}</p>
-                    <p className="font-sans text-xl font-semibold text-soil">{value}</p>
-                  </div>
-                ))}
-              </div>
+              {/* Stats — left 2 cols */}
+              <div className="lg:col-span-2">
 
-              {/* Reserve progress */}
-              <div className="mb-1 flex justify-between">
-                <span className="font-sans text-xs text-cricket">Pod reserve target</span>
-                <span className="font-sans text-xs text-cricket">{reservePct.toFixed(1)}% funded</span>
-              </div>
-              <div className="h-2 rounded-full bg-frost overflow-hidden">
-                <div className="h-full rounded-full transition-all duration-1000"
-                     style={{ width: `${reservePct}%`, background: 'linear-gradient(90deg, #4A7C59, #7A9E7E)' }} />
-              </div>
-            </div>
-
-            {/* ── STICKY CONTRIBUTION CARD ── */}
-            <div className="lg:sticky lg:top-24">
-              <div className="bg-white rounded-2xl p-6 border border-soil/5" style={{ boxShadow: '0 4px 32px rgba(44,24,16,0.12)' }}>
-                <p className="font-sans text-xs font-semibold uppercase tracking-widest text-clay mb-1">
-                  Pre-commit a pledge
-                </p>
-                <p className="font-sans text-xs text-bark mb-4">
-                  On verified trigger, funds transfer automatically to registered NGO partners.
-                </p>
-
-                {/* Amount presets */}
-                <p className="font-sans text-xs font-medium text-bark mb-2">Amount (USD)</p>
-                <div className="grid grid-cols-4 gap-2 mb-2">
-                  {AMOUNTS.map(a => (
-                    <button key={a} onClick={() => { setAmount(a); setCustomAmt('') }}
-                      className="py-2 rounded-full text-xs font-semibold border transition-all"
-                      style={{
-                        borderColor: amount === a && !customAmt ? '#D4A017' : 'rgba(44,24,16,0.12)',
-                        background:  amount === a && !customAmt ? '#D4A017' : 'transparent',
-                        color:       amount === a && !customAmt ? '#fff'    : '#5C3D2E',
-                      }}>
-                      ${a / 100}
-                    </button>
-                  ))}
-                </div>
-                <input
-                  type="number" placeholder="Custom amount ($)"
-                  value={customAmt}
-                  onChange={e => setCustomAmt(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl text-sm border border-soil/15 bg-cream text-soil outline-none mb-4"
-                />
-
-                {/* Commitment window */}
-                <p className="font-sans text-xs font-medium text-bark mb-2">Commitment window</p>
-                <div className="flex gap-2 mb-4">
-                  {[3, 6, 12].map(m => (
-                    <button key={m} onClick={() => setCommitWindow(m)}
-                      className="flex-1 py-2 rounded-full text-xs font-semibold border transition-all"
-                      style={{
-                        borderColor: commitWindow === m ? '#4A7C59' : 'rgba(44,24,16,0.12)',
-                        background:  commitWindow === m ? '#4A7C59' : 'transparent',
-                        color:       commitWindow === m ? '#fff'    : '#5C3D2E',
-                      }}>
-                      {m}mo
-                    </button>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+                  {[
+                    { label: 'Pod reserve',  value: usd(pool.reserve) },
+                    { label: 'Members',      value: pool.members       },
+                    { label: `≈ ${pool.local.code}`, value: Math.round(pool.reserve / 100 * pool.local.rate).toLocaleString() },
+                    { label: 'NGO partners', value: pool.ngos.length   },
+                  ].map(({ label, value }) => (
+                    <div key={label} className="bg-white rounded-2xl p-4 border border-soil/5"
+                      style={{ boxShadow: '0 2px 12px rgba(44,24,16,0.06)' }}>
+                      <p className="font-sans text-xs uppercase tracking-wider font-medium text-clay mb-0.5">{label}</p>
+                      <p className="font-sans text-xl font-semibold text-soil">{value}</p>
+                    </div>
                   ))}
                 </div>
 
-                {/* Frequency */}
-                <p className="font-sans text-xs font-medium text-bark mb-2">Frequency</p>
-                <div className="flex gap-2 mb-4">
-                  {['ONE_TIME','MONTHLY'].map(f => (
-                    <button key={f} onClick={() => setFrequency(f)}
-                      className="relative flex-1 py-2 rounded-full text-xs font-semibold border transition-all"
-                      style={{
-                        borderColor: frequency === f ? '#4A7C59' : 'rgba(44,24,16,0.12)',
-                        background:  frequency === f ? '#4A7C59' : 'transparent',
-                        color:       frequency === f ? '#fff'    : '#5C3D2E',
-                      }}>
-                      {f === 'ONE_TIME' ? 'One-time' : 'Monthly'}
-                      {f === 'MONTHLY' && (
-                        <span className="absolute -top-2 -right-1 font-sans text-white rounded-full px-1.5 py-0.5"
-                          style={{ fontSize: '0.55rem', background: '#C4956A' }}>Soon</span>
-                      )}
-                    </button>
-                  ))}
+                {/* Reserve progress */}
+                <div className="mb-1 flex justify-between">
+                  <span className="font-sans text-xs text-cricket">Pod reserve target</span>
+                  <span className="font-sans text-xs text-cricket">{reservePct.toFixed(1)}% funded</span>
+                </div>
+                <div className="h-2 rounded-full bg-frost overflow-hidden mb-6">
+                  <div className="h-full rounded-full transition-all duration-1000"
+                      style={{ width: `${reservePct}%`, background: 'linear-gradient(90deg, #4A7C59, #7A9E7E)' }} />
                 </div>
 
-                {/* Wallet */}
-                <p className="font-sans text-xs font-medium text-bark mb-1">Your Open Payments wallet</p>
-                <div className="flex gap-2 mb-1">
-                  <input type="url" placeholder="https://wallet.interledger-test.dev/you"
-                    value={walletUrl}
-                    onChange={e => { setWalletUrl(e.target.value); setWalletInfo(null) }}
-                    className="flex-1 px-3 py-2 rounded-xl text-xs border border-soil/15 bg-cream text-soil outline-none"
+                {/* Country hero image */}
+                <div className="rounded-2xl overflow-hidden w-full"
+                  style={{ height: '400px' }}>
+                  <img
+                    src={HERO_IMAGES[pool.country] || heroTH}
+                    alt={pool.name}
+                    className="w-full h-full object-cover"
                   />
-                  <button onClick={verifyWallet}
-                    className="font-sans px-3 py-2 rounded-xl text-xs font-semibold bg-frost text-meadow transition-all hover:-translate-y-0.5">
-                    Verify
-                  </button>
                 </div>
-                {walletInfo && !walletInfo.error && (
-                  <p className="font-sans text-xs text-meadow mb-1">✓ {walletInfo.publicName} · {walletInfo.assetCode}</p>
-                )}
-                {walletInfo?.error && (
-                  <p className="font-sans text-xs text-red-500 mb-1">{walletInfo.error}</p>
-                )}
-                <a href="https://wallet.interledger-test.dev" target="_blank" rel="noreferrer"
-                  className="font-sans text-xs underline text-cricket mb-4 block">
-                  Get a free test wallet →
-                </a>
+              </div>
 
-                {/* CTA */}
-                <button onClick={handleContribute} disabled={loading}
-                  className="font-sans w-full py-3 rounded-full font-semibold text-sm bg-amber text-white transition-all hover:-translate-y-0.5 disabled:opacity-60 mb-3">
-                  {loading ? 'Preparing…'
-                    : `Contribute ${customAmt ? `$${customAmt}` : usd(amount)} ${frequency === 'MONTHLY' ? '/ month' : ''} →`}
-                </button>
+              {/* ── STICKY CONTRIBUTION CARD ── */}
+              <div className="lg:sticky lg:top-24">
+                <div className="bg-white rounded-2xl p-6 border border-soil/5"
+                  style={{ boxShadow: '0 4px 32px rgba(44,24,16,0.12)' }}>
+                  <p className="font-sans text-xs font-semibold uppercase tracking-widest text-clay mb-1">
+                    Pre-commit a pledge
+                  </p>
+                  <p className="font-sans text-xs text-bark mb-4">
+                    On verified trigger, funds transfer automatically to registered NGO partners.
+                  </p>
 
-                <p className="font-sans text-center text-xs text-cricket mb-2">
-                  🔒 Powered by Interledger Open Payments · GNAP
-                </p>
-                <p className="font-sans text-center text-xs text-meadow">
-                  ↩ If no disaster triggers in {commitWindow} months, your contribution returns automatically.
-                </p>
+                  {/* Amount presets */}
+                  <p className="font-sans text-xs font-medium text-bark mb-2">Amount (USD)</p>
+                  <div className="grid grid-cols-4 gap-2 mb-2">
+                    {AMOUNTS.map(a => (
+                      <button key={a} onClick={() => { setAmount(a); setCustomAmt('') }}
+                        className="py-2 rounded-full text-xs font-semibold border transition-all"
+                        style={{
+                          borderColor: amount === a && !customAmt ? '#D4A017' : 'rgba(44,24,16,0.12)',
+                          background:  amount === a && !customAmt ? '#D4A017' : 'transparent',
+                          color:       amount === a && !customAmt ? '#fff'    : '#5C3D2E',
+                        }}>
+                        ${a / 100}
+                      </button>
+                    ))}
+                  </div>
+                  <input
+                    type="number" placeholder="Custom amount ($)"
+                    value={customAmt}
+                    onChange={e => setCustomAmt(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl text-sm border border-soil/15 bg-cream text-soil outline-none mb-4"
+                  />
+
+                  {/* Commitment window */}
+                  <p className="font-sans text-xs font-medium text-bark mb-2">Commitment window</p>
+                  <div className="flex gap-2 mb-4">
+                    {[3, 6, 12].map(m => (
+                      <button key={m} onClick={() => setCommitWindow(m)}
+                        className="flex-1 py-2 rounded-full text-xs font-semibold border transition-all"
+                        style={{
+                          borderColor: commitWindow === m ? '#4A7C59' : 'rgba(44,24,16,0.12)',
+                          background:  commitWindow === m ? '#4A7C59' : 'transparent',
+                          color:       commitWindow === m ? '#fff'    : '#5C3D2E',
+                        }}>
+                        {m}mo
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Frequency */}
+                  <p className="font-sans text-xs font-medium text-bark mb-2">Frequency</p>
+                  <div className="flex gap-2 mb-4">
+                    {['ONE_TIME','MONTHLY'].map(f => (
+                      <button key={f} onClick={() => setFrequency(f)}
+                        className="relative flex-1 py-2 rounded-full text-xs font-semibold border transition-all"
+                        style={{
+                          borderColor: frequency === f ? '#4A7C59' : 'rgba(44,24,16,0.12)',
+                          background:  frequency === f ? '#4A7C59' : 'transparent',
+                          color:       frequency === f ? '#fff'    : '#5C3D2E',
+                        }}>
+                        {f === 'ONE_TIME' ? 'One-time' : 'Monthly'}
+                        {f === 'MONTHLY' && (
+                          <span className="absolute -top-2 -right-1 font-sans text-white rounded-full px-1.5 py-0.5"
+                            style={{ fontSize: '0.55rem', background: '#C4956A' }}>Soon</span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Wallet */}
+                  <p className="font-sans text-xs font-medium text-bark mb-1">Your Open Payments wallet</p>
+                  <div className="flex gap-2 mb-1">
+                    <input type="url" placeholder="https://wallet.interledger-test.dev/you"
+                      value={walletUrl}
+                      onChange={e => { setWalletUrl(e.target.value); setWalletInfo(null) }}
+                      className="flex-1 px-3 py-2 rounded-xl text-xs border border-soil/15 bg-cream text-soil outline-none"
+                    />
+                    <button onClick={verifyWallet}
+                      className="font-sans px-3 py-2 rounded-xl text-xs font-semibold bg-frost text-meadow transition-all hover:-translate-y-0.5">
+                      Verify
+                    </button>
+                  </div>
+                  {walletInfo && !walletInfo.error && (
+                    <p className="font-sans text-xs text-meadow mb-1">✓ {walletInfo.publicName} · {walletInfo.assetCode}</p>
+                  )}
+                  {walletInfo?.error && (
+                    <p className="font-sans text-xs text-red-500 mb-1">{walletInfo.error}</p>
+                  )}
+                  <a href="https://wallet.interledger-test.dev" target="_blank" rel="noreferrer"
+                    className="font-sans text-xs underline text-cricket mb-4 block">
+                    Get a free test wallet →
+                  </a>
+
+                  {/* CTA */}
+                  <button onClick={handleContribute} disabled={loading}
+                    className="font-sans w-full py-3 rounded-full font-semibold text-sm bg-amber text-white transition-all hover:-translate-y-0.5 disabled:opacity-60 mb-3">
+                    {loading ? 'Preparing…'
+                      : `Contribute ${customAmt ? `$${customAmt}` : usd(amount)} ${frequency === 'MONTHLY' ? '/ month' : ''} →`}
+                  </button>
+
+                  <p className="font-sans text-center text-xs text-cricket mb-2">
+                    🔒 Powered by Interledger Open Payments · GNAP
+                  </p>
+                  <p className="font-sans text-center text-xs text-meadow">
+                    ↩ If no disaster triggers in {commitWindow} months, your contribution returns automatically.
+                  </p>
+                </div>
               </div>
             </div>
           </div>
-        </section>
+          </section>
 
         {/* ── CAUSES ── */}
         <section className="py-16 px-6 bg-frost">
