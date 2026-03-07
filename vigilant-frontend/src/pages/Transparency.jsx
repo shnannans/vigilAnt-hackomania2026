@@ -57,6 +57,16 @@ const EVENT_BADGE = {
 const FILTER_OPTIONS = ['ALL', ...Object.keys(EVENT_BADGE)]
 const COUNTRY_COLORS = ['#4A7C59','#D4A017','#5C3D2E','#8B9E8A','#C4956A']
 
+/* ─── Normalize API row → display shape ─── */
+function normalizeEntry(e) {
+  return {
+    ...e,
+    type: e.event_type  || e.type,
+    desc: e.description || e.desc,
+    at:   e.created_at  || e.at,
+  }
+}
+
 /* ─── Tooltip explanations for carried-forward ─── */
 function CarriedTooltip() {
   return (
@@ -99,20 +109,20 @@ export default function Transparency() {
   useEffect(() => {
     const BASE = import.meta.env.VITE_API_URL || 'http://localhost:3000'
     fetch(`${BASE}/api/audit-log`).then(r => r.json())
-      .then(data => { if (data?.length) setAudit(data) })
+      .then(data => { if (data?.length) setAudit(data.map(normalizeEntry)) })
       .catch(() => {})
   }, [])
 
   useEffect(() => {
     const ch = supabase.channel('transparency-audit')
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'audit_log' },
-        ({ new: n }) => setAudit(prev => [n, ...prev]))
+        ({ new: n }) => setAudit(prev => [normalizeEntry(n), ...prev]))
       .subscribe(status => setRealtimeLive(status === 'SUBSCRIBED'))
 
     const fallback = setInterval(() => {
       const BASE = import.meta.env.VITE_API_URL || 'http://localhost:3000'
       fetch(`${BASE}/api/audit-log`).then(r => r.json())
-        .then(data => { if (data?.length) setAudit(data) })
+        .then(data => { if (data?.length) setAudit(data.map(normalizeEntry)) })
         .catch(() => {})
     }, 30000)
 

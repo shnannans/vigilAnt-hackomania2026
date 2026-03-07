@@ -51,8 +51,9 @@ export default function NgoRegister() {
   const verifyWallet = async () => {
     if (!walletAddress.trim()) return
     setWalletStatus('verifying')
+    const BASE = import.meta.env.VITE_API_URL || 'http://localhost:3000'
     try {
-      const res = await fetch(`/api/wallet/verify?url=${encodeURIComponent(walletAddress.trim())}`)
+      const res = await fetch(`${BASE}/api/wallet/verify?url=${encodeURIComponent(walletAddress.trim())}`)
       const data = await res.json()
       if (data.valid) { setWalletStatus('valid'); setWalletInfo(data) }
       else setWalletStatus('invalid')
@@ -103,6 +104,25 @@ export default function NgoRegister() {
         priority_order: 99, // admin sets final priority after verification
         notes: cfg.notes || null,
       })
+    }
+
+    // Link NGO to the country pool so it appears in the payout queue after verification
+    const { data: pool } = await supabase
+      .from('country_pools')
+      .select('id')
+      .eq('country', country)
+      .single()
+
+    if (pool && disasterTypes.length > 0) {
+      const poolNgoRows = disasterTypes.map(type => ({
+        pool_id: pool.id,
+        ngo_id: ngoData.id,
+        disaster_type: type,
+        active: true,
+      }))
+      await supabase
+        .from('pool_ngos')
+        .upsert(poolNgoRows, { onConflict: 'pool_id,ngo_id,disaster_type', ignoreDuplicates: true })
     }
 
     setSubmitted(true)

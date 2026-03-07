@@ -1,7 +1,9 @@
 import { useState, useEffect } from 'react'
 import { supabase } from '../lib/supabase'
 
-const API = (path) => `/api${path}`
+// All fetch() calls use this base — reads VITE_API_URL from .env, falls back to localhost
+const BASE = import.meta.env.VITE_API_URL || 'http://localhost:3000'
+const API = (path) => `${BASE}/api${path}`
 
 function formatAmount(baseUnits, scale = 2) {
   return `$${(baseUnits / Math.pow(10, scale)).toLocaleString('en-US', { minimumFractionDigits: 2 })}`
@@ -12,6 +14,7 @@ const COUNTRY_FLAGS = { TH: '🇹🇭', JP: '🇯🇵', PH: '🇵🇭', ID: '�
 export default function AdminConfig() {
   const [config, setConfig] = useState(null)
   const [globalReserve, setGlobalReserve] = useState(null)
+  const [reserveTransactions, setReserveTransactions] = useState([])
   const [pendingNGOs, setPendingNGOs] = useState([])
   const [pendingDisasters, setPendingDisasters] = useState([])
   const [pools, setPools] = useState([])
@@ -28,7 +31,19 @@ export default function AdminConfig() {
   const [openReviews, setOpenReviews] = useState([])
   const [savingPriority, setSavingPriority] = useState(null)
   const [priorityEdits, setPriorityEdits] = useState({})
-  // { [configId]: { priority_order, minimum_amount, target_amount } }
+
+  // Supabase v2: get session token via getSession(), not the removed session() method
+  const getToken = async () => {
+    const { data } = await supabase.auth.getSession()
+    return data.session?.access_token || null
+  }
+
+  const authHeaders = async () => {
+    const token = await getToken()
+    return token
+      ? { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }
+      : { 'Content-Type': 'application/json' }
+  }
 
   useEffect(() => {
     loadAll()
@@ -41,7 +56,8 @@ export default function AdminConfig() {
       )
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'disaster_events' },
         payload => setPendingDisasters(prev =>
-          prev.filter(d => d.id !== payload.new.id || payload.new.status === 'PENDING_CONFIRMATION')
+          prev
+            .filter(d => d.id !== payload.new.id || payload.new.status === 'PENDING_CONFIRMATION')
             .map(d => d.id === payload.new.id ? payload.new : d)
         )
       )
@@ -51,25 +67,33 @@ export default function AdminConfig() {
   }, [])
 
   const loadAll = async () => {
+    const headers = await authHeaders()
+
     const [configRes, reserveRes, ngosRes, disastersRes, poolsRes, verifiedRes, reviewsRes] = await Promise.all([
-      fetch(API('/admin/config'), { headers: authHeaders() }),
-      fetch(API('/admin/global-reserve'), { headers: authHeaders() }),
+      fetch(API('/admin/config'), { headers }),
+      fetch(API('/admin/global-reserve')),   // public endpoint — no auth needed
       supabase.from('ngos').select('*').eq('verified', false).order('created_at', { ascending: false }),
-      supabase.from('disaster_events').select('*, country_pools(country_name)')
-        .eq('status', 'PENDING_CONFIRMATION').order('created_at', { ascending: false }),
+      supabase.from('disaster_events')
+        .select('*, country_pools(country_name)')
+        .eq('status', 'PENDING_CONFIRMATION')
+        .order('created_at', { ascending: false }),
       supabase.from('country_pools').select('id, country, country_name, reserve_amount').order('country'),
       supabase.from('ngos').select('*, ngo_disaster_configs(*)').eq('verified', true).order('name'),
       supabase.from('post_payout_reviews')
         .select('*, disaster_events(name), country_pools(country_name), review_submissions(count)')
-        .eq('status', 'OPEN').order('created_at', { ascending: false }),
+        .eq('status', 'OPEN')
+        .order('created_at', { ascending: false }),
     ])
 
     if (configRes.ok) setConfig(await configRes.json())
+
     if (reserveRes.ok) {
+      // Backend returns { reserve: { balance, ... }, transactions: [...] }
       const data = await reserveRes.json()
       setGlobalReserve(data.reserve)
       setReserveTransactions(data.transactions || [])
     }
+
     setPendingNGOs(ngosRes.data || [])
     setPendingDisasters(disastersRes.data || [])
     setPools(poolsRes.data || [])
@@ -90,17 +114,13 @@ export default function AdminConfig() {
     setPriorityEdits(edits)
   }
 
-  const authHeaders = () => {
-    const session = supabase.auth.session?.()
-    return session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}
-  }
-
   const handleSaveConfig = async () => {
     setSaving(true)
     setSaveMsg('')
+    const headers = await authHeaders()
     await fetch(API('/admin/config'), {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json', ...authHeaders() },
+      headers,
       body: JSON.stringify(config),
     })
     setSaving(false)
@@ -110,16 +130,18 @@ export default function AdminConfig() {
 
   const handleVerifyNGO = async (id) => {
     setVerifyingId(id)
-    await fetch(API(`/admin/ngos/verify/${id}`), { method: 'POST', headers: authHeaders() })
+    const headers = await authHeaders()
+    await fetch(API(`/admin/ngos/verify/${id}`), { method: 'POST', headers })
     setPendingNGOs(prev => prev.filter(n => n.id !== id))
     setVerifyingId(null)
   }
 
   const handleConfirmTrigger = async (disasterId) => {
     setConfirmingId(disasterId)
+    const headers = await authHeaders()
     await fetch(API(`/disasters/confirm/${disasterId}`), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...authHeaders() },
+      headers,
       body: JSON.stringify({ adminNote: 'Confirmed via admin panel' }),
     })
     setPendingDisasters(prev => prev.filter(d => d.id !== disasterId))
@@ -142,7 +164,8 @@ export default function AdminConfig() {
   }
 
   const handleApplyReview = async (reviewId) => {
-    await fetch(API(`/reviews/${reviewId}/apply`), { method: 'POST', headers: authHeaders() })
+    const headers = await authHeaders()
+    await fetch(API(`/reviews/${reviewId}/apply`), { method: 'POST', headers })
     setOpenReviews(prev => prev.filter(r => r.id !== reviewId))
   }
 
@@ -150,9 +173,10 @@ export default function AdminConfig() {
     if (!deployPoolId || !deployAmount) return
     setDeploying(true)
     const amountBaseUnits = Math.round(parseFloat(deployAmount) * 100)
+    const headers = await authHeaders()
     await fetch(API('/admin/global-reserve/deploy'), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...authHeaders() },
+      headers,
       body: JSON.stringify({ poolId: deployPoolId, amount: amountBaseUnits }),
     })
     setDeploying(false)
@@ -265,7 +289,6 @@ export default function AdminConfig() {
           <div className="bg-white rounded-2xl border border-[rgba(44,24,16,0.08)] p-8">
             <div className="grid md:grid-cols-2 gap-6">
 
-              {/* Platform cut */}
               <div>
                 <label className="block text-sm font-['DM_Sans'] font-medium text-[#2C1810] mb-1">
                   Platform cut (% of each donation → global reserve)
@@ -283,7 +306,6 @@ export default function AdminConfig() {
                 </div>
               </div>
 
-              {/* Default payout % */}
               <div>
                 <label className="block text-sm font-['DM_Sans'] font-medium text-[#2C1810] mb-1">
                   Default payout (% of pool released per trigger)
@@ -301,7 +323,6 @@ export default function AdminConfig() {
                 </div>
               </div>
 
-              {/* NGO split */}
               <div>
                 <label className="block text-sm font-['DM_Sans'] font-medium text-[#2C1810] mb-2">
                   Default NGO split formula
@@ -311,13 +332,12 @@ export default function AdminConfig() {
                   onChange={e => setConfig(c => ({ ...c, default_ngo_split: e.target.value }))}
                   className="w-full px-4 py-3 rounded-xl border border-[rgba(44,24,16,0.15)] font-['DM_Sans'] text-[#2C1810] focus:outline-none focus:border-[#4A7C59] transition-all bg-white"
                 >
+                  <option value="PRIORITY">Priority queue</option>
                   <option value="EQUAL">Equal split</option>
                   <option value="SEVERITY">Weighted by disaster severity</option>
-                  <option value="HOUSEHOLD">Weighted by household count</option>
                 </select>
               </div>
 
-              {/* Reserve minimum */}
               <div>
                 <label className="block text-sm font-['DM_Sans'] font-medium text-[#2C1810] mb-2">
                   Reserve minimum ($) — pool won't pay below this
@@ -330,7 +350,6 @@ export default function AdminConfig() {
                 />
               </div>
 
-              {/* Global wallet */}
               <div className="md:col-span-2">
                 <label className="block text-sm font-['DM_Sans'] font-medium text-[#2C1810] mb-2">
                   vigilAnt global wallet address
@@ -339,13 +358,12 @@ export default function AdminConfig() {
                   type="url"
                   value={config.global_wallet_address || ''}
                   onChange={e => setConfig(c => ({ ...c, global_wallet_address: e.target.value }))}
-                  placeholder="https://wallet.interledger-test.dev/vigilant"
+                  placeholder="https://ilp.interledger-test.dev/vigilant-reserve"
                   className="w-full px-4 py-3 rounded-xl border border-[rgba(44,24,16,0.15)] font-['DM_Sans'] text-[#2C1810] placeholder-[#8B9E8A] focus:outline-none focus:border-[#4A7C59] focus:ring-2 focus:ring-[#4A7C59]/20 transition-all"
                 />
               </div>
             </div>
 
-            {/* Save */}
             <div className="flex items-center gap-4 mt-6 pt-6 border-t border-[rgba(44,24,16,0.06)]">
               <button
                 onClick={handleSaveConfig}
@@ -367,7 +385,6 @@ export default function AdminConfig() {
             Global Reserve
           </p>
           <div className="grid md:grid-cols-2 gap-6">
-            {/* Balance + deploy */}
             <div className="bg-[#2C1810] rounded-2xl p-6 text-white">
               <p className="text-xs font-['DM_Sans'] text-[#8B9E8A] mb-1">Current balance</p>
               <p className="font-['Playfair_Display'] text-4xl font-bold mb-6">
@@ -404,7 +421,6 @@ export default function AdminConfig() {
               </div>
             </div>
 
-            {/* Recent transactions */}
             <div className="bg-white rounded-2xl border border-[rgba(44,24,16,0.08)] p-6">
               <p className="font-['DM_Sans'] font-semibold text-[#2C1810] mb-4">Recent transactions</p>
               {reserveTransactions.length === 0 ? (
@@ -498,7 +514,6 @@ export default function AdminConfig() {
           <p className="text-sm font-['DM_Sans'] text-[#5C3D2E] mb-4">
             Set each NGO's priority order, minimum, and target per disaster type.
             Lower priority number = funded first in the payout queue.
-            NGOs whose minimum cannot be met are carried forward to the next payout cycle.
           </p>
           {verifiedNGOs.length === 0 ? (
             <div className="bg-white rounded-2xl border border-[rgba(44,24,16,0.08)] p-8 text-center">
@@ -526,7 +541,6 @@ export default function AdminConfig() {
                     <p className="text-xs font-['DM_Sans'] text-[#8B9E8A] italic">No disaster types configured yet</p>
                   ) : (
                     <div className="space-y-3">
-                      {/* Column headers */}
                       <div className="grid grid-cols-4 gap-3 text-xs font-['DM_Sans'] font-semibold uppercase tracking-[0.08em] text-[#8B9E8A]">
                         <span>Disaster type</span>
                         <span>Priority order</span>

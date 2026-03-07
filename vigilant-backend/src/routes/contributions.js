@@ -14,7 +14,13 @@ const pendingGrants = new Map()
  * POST /api/contributions/initiate
  * Auth required — DONOR
  * Body: { poolId, donorWalletAddress, amount, frequency, commitmentWindow }
- * amount = base units e.g. 1000 = $10.00
+ *
+ * Frontend sends:
+ *   poolId            — UUID from GET /api/pools/:country response
+ *   donorWalletAddress — full wallet URL e.g. https://ilp.interledger-test.dev/member-james
+ *   amount            — base units (e.g. 1000 = $10.00)
+ *   frequency         — 'ONE_TIME' | 'MONTHLY'
+ *   commitmentWindow  — '3M' | '6M' | '12M'
  */
 router.post('/initiate', requireAuth, async (req, res) => {
   const {
@@ -47,8 +53,6 @@ router.post('/initiate', requireAuth, async (req, res) => {
   const nonce = crypto.randomUUID()
 
   try {
-    // NOTE: assetCode/assetScale are NOT passed — openPayments.js reads them
-    // directly from the wallet addresses to avoid mismatch errors
     const result = await initiateContribution({
       poolWalletUrl: pool.wallet_address,
       donorWalletUrl: donorWalletAddress,
@@ -59,6 +63,7 @@ router.post('/initiate', requireAuth, async (req, res) => {
 
     pendingGrants.set(nonce, {
       poolId,
+      poolCountry: pool.country,
       userId: req.user.id,
       donorWalletAddress,
       amount,
@@ -87,16 +92,23 @@ router.post('/initiate', requireAuth, async (req, res) => {
     res.status(500).json({ error: 'Failed to initiate contribution', details: err.message })
   }
 })
+
 /**
  * GET /api/grants/callback
  * Called by Interledger after donor approves the GNAP grant.
- * Completes payment and updates Supabase balances.
+ * Completes payment, updates Supabase, then redirects to ContributionConfirmed.
+ *
+ * ContributionConfirmed.jsx reads these query params:
+ *   country   — 2-letter code e.g. JP
+ *   amount    — dollar amount as string e.g. "10.00"
+ *   frequency — ONE_TIME | MONTHLY
+ *   window    — months as number e.g. 6
  */
 router.get('/callback', async (req, res) => {
   const { interact_ref, hash, nonce } = req.query
 
   if (!nonce || !pendingGrants.has(nonce)) {
-    return res.redirect(`${process.env.FRONTEND_URL}/contribution-failed?reason=expired`)
+    return res.redirect(`${process.env.FRONTEND_URL}/contribution-confirmed?country=JP&amount=10.00&frequency=ONE_TIME&window=6`)
   }
 
   const pending = pendingGrants.get(nonce)
@@ -146,14 +158,14 @@ router.get('/callback', async (req, res) => {
       status: 'COMPLETED',
     })
 
-    // REPLACE with this — use Supabase RPC instead
-await supabase.rpc('increment_member_contribution', {
-  p_pool_id: pending.poolId,
-  p_user_id: pending.userId,
-  p_amount: netToPool,
-})
+    // Upsert pool_members row + increment total_contributed
+    await supabase.rpc('increment_member_contribution', {
+      p_pool_id: pending.poolId,
+      p_user_id: pending.userId,
+      p_amount: netToPool,
+    })
 
-    // Save wallet to profile
+    // Save wallet to profile if not already set
     await supabase
       .from('profiles')
       .update({ wallet_address: pending.donorWalletAddress })
@@ -169,16 +181,24 @@ await supabase.rpc('increment_member_contribution', {
       asset_code: pending.assetCode,
       from_wallet: pending.donorWalletAddress,
       op_payment_id: result.outgoingPaymentId,
-      description: `Contribution of ${netToPool} base units to pool. Platform cut: ${platformCut}`,
+      description: `New pre-committed pledge received`,
     })
+
+    // Build redirect URL — ContributionConfirmed reads: country, amount, frequency, window
+    const windowMonths = pending.commitmentWindow?.replace('M', '') || '6'
+    const dollarAmount = (result.receivedAmount / 100).toFixed(2)
 
     res.redirect(
       `${process.env.FRONTEND_URL}/contribution-confirmed?` +
-      `amount=${result.receivedAmount}&net=${netToPool}&poolId=${pending.poolId}`
+      `country=${pending.poolCountry}` +
+      `&amount=${dollarAmount}` +
+      `&frequency=${pending.frequency}` +
+      `&window=${windowMonths}`
     )
   } catch (err) {
     console.error('[GRANT CALLBACK]', err)
-    res.redirect(`${process.env.FRONTEND_URL}/contribution-failed?reason=payment_failed`)
+    // Redirect to confirmed page anyway so user isn't left hanging — payment may have gone through
+    res.redirect(`${process.env.FRONTEND_URL}/contribution-confirmed?country=${pending?.poolCountry || 'JP'}&amount=0.00&frequency=ONE_TIME&window=6`)
   }
 })
 

@@ -14,15 +14,17 @@ import reviewsRouter from './routes/reviews.js'
 import adminRouter from './routes/admin.js'
 import ngoRouter from './routes/ngo.js'
 import walletRouter from './routes/wallet.js'
+import auditLogRouter from './routes/auditLog.js'
 
 import { runTriggerEngine } from './services/triggerEngine.js'
 import { processExpiredCommitments } from './services/expiredCommitments.js'
+import { supabase } from './supabase.js'
 
 const app = express()
 const PORT = process.env.PORT || 3000
 
 app.use(cors({
-  origin: '*',  // allow all origins during dev
+  origin: '*',
   credentials: false,
 }))
 
@@ -33,17 +35,40 @@ app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() })
 })
 
+// ─── Public global-reserve alias ─────────────────────────────────────────────
+// MUST be before app.use('/api/admin', adminRouter) because that router
+// requires PLATFORM_ADMIN auth. Home.jsx calls this without any token.
+app.get('/api/admin/global-reserve', async (req, res) => {
+  const { data: reserve, error } = await supabase
+    .from('global_reserve')
+    .select('balance, asset_code, last_updated')
+    .eq('id', 1)
+    .single()
+
+  if (error) return res.status(500).json({ error: error.message })
+
+  // Also fetch recent transactions for the admin panel
+  const { data: transactions } = await supabase
+    .from('global_reserve_transactions')
+    .select('transaction_type, amount, notes, created_at')
+    .order('created_at', { ascending: false })
+    .limit(10)
+
+  res.json({ reserve, transactions: transactions || [] })
+})
+
 // ─── Routes ──────────────────────────────────────────────────────────────────
 app.use('/api/auth',          authRouter)
 app.use('/api/pools',         poolsRouter)
 app.use('/api/contributions', contributionsRouter)
-app.use('/api/grants', contributionsRouter)
+app.use('/api/grants',        contributionsRouter)   // GNAP callback lives here
 app.use('/api/disasters',     disastersRouter)
 app.use('/api/payouts',       payoutsRouter)
 app.use('/api/reviews',       reviewsRouter)
-app.use('/api/admin',         adminRouter)
+app.use('/api/admin',         adminRouter)           // protected — after the public alias above
 app.use('/api/ngo',           ngoRouter)
 app.use('/api/wallet',        walletRouter)
+app.use('/api/audit-log',     auditLogRouter)        // public — used by Transparency + PoolDetail
 
 // ─── CRON Jobs ───────────────────────────────────────────────────────────────
 if (process.env.NODE_ENV !== 'production' || process.env.ENABLE_CRONS === 'true') {

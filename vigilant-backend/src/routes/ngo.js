@@ -58,7 +58,10 @@ router.post('/register', requireAuth, requireRole('NGO_ADMIN'), async (req, res)
   }
 
   if (configRows.length > 0) {
-    await supabase.from('ngo_disaster_configs').insert(configRows)
+    const { error: cfgError } = await supabase
+      .from('ngo_disaster_configs')
+      .upsert(configRows, { onConflict: 'ngo_id,disaster_type', ignoreDuplicates: false })
+    if (cfgError) console.warn('[NGO REGISTER] disaster_configs upsert warning:', cfgError.message)
   }
 
   // Link NGO to the relevant country pool
@@ -68,16 +71,18 @@ router.post('/register', requireAuth, requireRole('NGO_ADMIN'), async (req, res)
     .eq('country', country.toUpperCase())
     .single()
 
-  if (pool) {
+  if (pool && disasterTypes.length > 0) {
     const poolNgoRows = disasterTypes.map(type => ({
       pool_id: pool.id,
       ngo_id: ngo.id,
       disaster_type: type,
       active: true,
     }))
-    if (poolNgoRows.length > 0) {
-      await supabase.from('pool_ngos').insert(poolNgoRows).onConflict(['pool_id', 'ngo_id', 'disaster_type']).ignore()
-    }
+
+    const { error: pngError } = await supabase
+      .from('pool_ngos')
+      .upsert(poolNgoRows, { onConflict: 'pool_id,ngo_id,disaster_type', ignoreDuplicates: true })
+    if (pngError) console.warn('[NGO REGISTER] pool_ngos upsert warning:', pngError.message)
   }
 
   await supabase.from('audit_log').insert({
@@ -98,7 +103,6 @@ router.post('/register', requireAuth, requireRole('NGO_ADMIN'), async (req, res)
  * Returns their NGO's data + disbursements
  */
 router.get('/dashboard', requireAuth, requireRole('NGO_ADMIN'), async (req, res) => {
-  // Find NGO by contact email
   const { data: ngo, error } = await supabase
     .from('ngos')
     .select(`
@@ -120,7 +124,6 @@ router.get('/dashboard', requireAuth, requireRole('NGO_ADMIN'), async (req, res)
 /**
  * GET /api/ngo/disbursements
  * Auth: NGO_ADMIN
- * Returns all disbursements for their NGO
  */
 router.get('/disbursements', requireAuth, requireRole('NGO_ADMIN'), async (req, res) => {
   const { data: ngo } = await supabase

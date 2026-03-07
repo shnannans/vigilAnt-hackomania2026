@@ -31,6 +31,8 @@ router.put('/config', async (req, res) => {
     'default_payout_percentage',
     'default_reserve_minimum',
     'max_global_deploy_percentage',
+    'default_ngo_split',
+    'global_wallet_address',
   ]
 
   const updates = {}

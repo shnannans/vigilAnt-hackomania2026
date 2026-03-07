@@ -23,8 +23,9 @@ export default function Onboarding() {
     setWalletStatus('verifying')
     setWalletInfo(null)
 
+    const BASE = import.meta.env.VITE_API_URL || 'http://localhost:3000'
     try {
-      const res = await fetch(`/api/wallet/verify?url=${encodeURIComponent(walletAddress.trim())}`)
+      const res = await fetch(`${BASE}/api/wallet/verify?url=${encodeURIComponent(walletAddress.trim())}`)
       const data = await res.json()
       if (data.valid) {
         setWalletStatus('valid')

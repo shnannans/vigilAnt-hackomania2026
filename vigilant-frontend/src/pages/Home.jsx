@@ -21,6 +21,8 @@ const MOCK_DISASTERS = [
 
 const MOCK_RESERVE = { balance: 125000, member_count: 137, country_count: 5 }
 
+const FLAGS = { JP: '🇯🇵', TH: '🇹🇭', PH: '🇵🇭', ID: '🇮🇩', MY: '🇲🇾' }
+
 /* ─── Status badge config ─── */
 const STATUS = {
   ACTIVE:   { label: 'Ant Hill 🐜', bg: '#4A7C59', text: '#fff'     },
@@ -142,7 +144,7 @@ function PoolCard({ pool }) {
       </div>
 
       <div className="flex flex-wrap gap-1">
-        {pool.disasters.map(d => (
+        {(pool.disasters || []).map(d => (
           <span key={d} className="font-sans text-xs px-2 py-0.5 rounded-full bg-frost text-bark">{d}</span>
         ))}
       </div>
@@ -172,9 +174,39 @@ export default function Home() {
       fetch(`${BASE}/api/disasters`).then(r => r.json()),
       fetch(`${BASE}/api/admin/global-reserve`).then(r => r.json()),
     ]).then(([p, d, r]) => {
-      if (p.status === 'fulfilled' && p.value?.length)    setPools(p.value)
-      if (d.status === 'fulfilled' && d.value?.length)    setDisasters(d.value)
-      if (r.status === 'fulfilled' && r.value?.balance)   setReserve(r.value)
+      const normalizedPools = p.status === 'fulfilled' && Array.isArray(p.value) && p.value.length
+        ? p.value.map(pool => ({
+            country:  pool.country,
+            name:     pool.country_name,
+            flag:     FLAGS[pool.country] || '',
+            reserve:  pool.reserve_amount,
+            members:  pool.member_count,
+            status:   pool.status,
+            disasters: [],
+          }))
+        : null
+      if (normalizedPools) setPools(normalizedPools)
+
+      if (d.status === 'fulfilled' && Array.isArray(d.value) && d.value.length)
+        setDisasters(d.value.map(dis => ({
+          id:       dis.id,
+          name:     dis.name,
+          country:  dis.country,
+          flag:     FLAGS[dis.country] || '',
+          severity: dis.severity,
+          status:   dis.status,
+          ngo:      dis.country_pools?.country_name || '',
+          amount:   dis.payout_amount,
+        })))
+
+      if (r.status === 'fulfilled' && r.value?.reserve?.balance != null) {
+        const pools = normalizedPools || MOCK_POOLS
+        setReserve({
+          balance:       r.value.reserve.balance,
+          member_count:  pools.reduce((s, pl) => s + (pl.members || 0), 0),
+          country_count: pools.length,
+        })
+      }
     }).finally(() => setLoading(false))
   }, [])
 

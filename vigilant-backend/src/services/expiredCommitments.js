@@ -13,7 +13,7 @@ export async function processExpiredCommitments() {
     .from('pool_members')
     .select(`
       *,
-      country_pools ( id, country, wallet_address, asset_code, asset_scale ),
+      country_pools ( id, country, wallet_address, asset_code, asset_scale, member_count ),
       profiles ( id, email, wallet_address )
     `)
     .eq('status', 'ACTIVE')
@@ -35,7 +35,7 @@ async function processExpiredMember(member) {
   const pool = member.country_pools
   const profile = member.profiles
 
-  // Update status first to prevent double-processing
+  // Update status first to prevent double-processing on retry
   await supabase
     .from('pool_members')
     .update({ status: 'EXPIRED' })
@@ -53,8 +53,6 @@ async function processExpiredMember(member) {
       poolWalletUrl: pool.wallet_address,
       contributorWalletUrl: profile.wallet_address,
       amount: member.total_contributed,
-      assetCode: pool.asset_code,
-      assetScale: pool.asset_scale,
       metadata: {
         reason: 'commitment_window_expired',
         poolMemberId: member.id,
@@ -62,16 +60,20 @@ async function processExpiredMember(member) {
       },
     })
 
-    // Reduce pool reserve
+    // Subtract from pool reserve using RPC (safe atomic update)
+    await supabase.rpc('add_to_pool_reserve', {
+      pool_id: pool.id,
+      amount: -member.total_contributed,   // negative = subtract
+    })
+
+    // Decrement member count (floor at 0)
+    const newCount = Math.max(0, (pool.member_count || 1) - 1)
     await supabase
       .from('country_pools')
-      .update({
-        reserve_amount: supabase.raw('reserve_amount - ?', [member.total_contributed]),
-        member_count: supabase.raw('GREATEST(member_count - 1, 0)'),
-      })
+      .update({ member_count: newCount })
       .eq('id', pool.id)
 
-    // Update contribution records to RETURNED
+    // Mark contribution records as RETURNED
     await supabase
       .from('contributions')
       .update({ status: 'RETURNED' })
@@ -87,14 +89,14 @@ async function processExpiredMember(member) {
       from_wallet: pool.wallet_address,
       to_wallet: profile.wallet_address,
       op_payment_id: payment.paymentId,
-      description: `Commitment window expired — ${member.total_contributed} returned to contributor`,
+      description: `Commitment window expired — funds returned to contributor`,
     })
 
     console.log(`[COMMITMENTS] Returned ${member.total_contributed} to ${profile.email}`)
   } catch (err) {
     console.error(`[COMMITMENTS] Failed to return funds for ${profile?.email}:`, err.message)
 
-    // Re-mark as active so it retries tomorrow
+    // Re-mark as ACTIVE so it retries tomorrow
     await supabase
       .from('pool_members')
       .update({ status: 'ACTIVE' })

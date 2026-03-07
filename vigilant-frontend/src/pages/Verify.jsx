@@ -4,7 +4,7 @@ import { supabase, getCurrentProfile } from '../lib/supabase'
 
 export default function Verify() {
   const navigate = useNavigate()
-  const [otp, setOtp] = useState(['', '', '', '', '', '', '', ''])
+  const [otp, setOtp] = useState(['', '', '', '', '', ''])
   const [loading, setLoading] = useState(false)
   const [resending, setResending] = useState(false)
   const [error, setError] = useState('')
@@ -29,14 +29,14 @@ export default function Verify() {
     setOtp(newOtp)
 
     // Auto-advance
-    if (value && index < 7) {
+    if (value && index < 5) {
       inputRefs.current[index + 1]?.focus()
     }
 
     // Auto-submit when all filled
-    if (value && index === 7) {
-      const fullOtp = [...newOtp.slice(0, 7), value.slice(-1)].join('')
-      if (fullOtp.length === 8) handleVerify(fullOtp)
+    if (value && index === 5) {
+      const fullOtp = [...newOtp.slice(0, 5), value.slice(-1)].join('')
+      if (fullOtp.length === 6) handleVerify(fullOtp)
     }
   }
 
@@ -47,8 +47,8 @@ export default function Verify() {
   }
 
   const handlePaste = (e) => {
-    const pasted = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 8)
-    if (pasted.length === 8) {
+    const pasted = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6)
+    if (pasted.length === 6) {
       setOtp(pasted.split(''))
       handleVerify(pasted)
     }
@@ -56,7 +56,7 @@ export default function Verify() {
 
   const handleVerify = async (code) => {
     const token = code || otp.join('')
-    if (token.length !== 8) { setError('Enter the 8-digit code from your email'); return }
+    if (token.length !== 6) { setError('Enter the 6-digit code from your email'); return }
 
     setLoading(true)
     setError('')
@@ -168,7 +168,7 @@ export default function Verify() {
         {/* Verify button */}
         <button
           onClick={() => handleVerify()}
-          disabled={loading || otp.join('').length !== 6}
+          disabled={loading || otp.join('').length < 6}
           className="w-full py-3.5 rounded-full bg-[#D4A017] text-white font-['DM_Sans'] font-semibold text-sm hover:bg-[#E8C547] hover:text-[#2C1810] transition-all hover:-translate-y-0.5 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none mb-4"
         >
           {loading ? (
