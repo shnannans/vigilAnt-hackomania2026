@@ -3,20 +3,51 @@ import Footer from '../components/Footer'
 
 export default function ContributionConfirmed() {
   const [params] = useSearchParams()
-  const country   = params.get('country')  || 'JP'
-  const amount    = params.get('amount')   || '10.00'
-  const frequency = params.get('frequency')|| 'ONE_TIME'
-  const window_mo = params.get('window')   || '6'
+  const country   = params.get('country')   || 'JP'
+  const amount    = params.get('amount')    || '10.00'
+  const frequency = params.get('frequency') || 'ONE_TIME'
+  const window_mo = params.get('window')    || '6'
 
   const flags = { JP:'🇯🇵', TH:'🇹🇭', PH:'🇵🇭', ID:'🇮🇩', MY:'🇲🇾' }
   const names  = { JP:'Japan', TH:'Thailand', PH:'Philippines', ID:'Indonesia', MY:'Malaysia' }
+
+  const cancelled = parseFloat(amount) === 0
+
+  if (cancelled) return (
+    <div className="bg-cream min-h-screen flex items-center justify-center px-6">
+      <div className="bg-white rounded-2xl p-10 max-w-md w-full text-center"
+           style={{ boxShadow: '0 4px 32px rgba(44,24,16,0.12)' }}>
+        <div className="w-16 h-16 rounded-full bg-frost flex items-center justify-center mx-auto mb-5">
+          <span className="text-3xl">↩</span>
+        </div>
+        <p className="font-sans text-xs font-semibold uppercase tracking-widest text-clay mb-2">
+          Contribution cancelled
+        </p>
+        <h2 className="font-display font-bold text-soil mb-3" style={{ fontSize: '1.8rem' }}>
+          No funds were moved.
+        </h2>
+        <p className="font-sans text-sm text-bark mb-8">
+          You declined the payment in your wallet. Your pod is still open — come back anytime to pre-commit a pledge.
+        </p>
+        <div className="flex gap-3">
+          <Link to={`/pool/${country.toLowerCase()}`}
+            className="flex-1 font-sans py-3 rounded-full text-sm font-semibold border border-soil/15 text-bark text-center transition-all hover:-translate-y-0.5">
+            Try again →
+          </Link>
+          <Link to="/"
+            className="flex-1 font-sans py-3 rounded-full text-sm font-semibold bg-meadow text-white text-center transition-all hover:-translate-y-0.5">
+            Back home
+          </Link>
+        </div>
+      </div>
+    </div>
+  )
 
   return (
     <div className="bg-cream min-h-screen">
       <section className="pt-28 pb-20 px-6 flex flex-col items-center">
         <div className="max-w-md w-full">
 
-          {/* Impact receipt card */}
           <div className="bg-white rounded-2xl p-8 border border-soil/5 text-center"
                style={{ boxShadow: '0 4px 32px rgba(44,24,16,0.12)' }}>
 
@@ -35,7 +66,6 @@ export default function ContributionConfirmed() {
               <strong className="text-soil">{flags[country]} {names[country]}</strong> pod.
             </p>
 
-            {/* Details */}
             <div className="bg-frost rounded-xl p-5 text-left mb-6">
               {[
                 { label: 'Amount',            value: `$${amount} USD` },
