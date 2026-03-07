@@ -125,7 +125,7 @@ export default function Verify() {
           Check your email
         </h1>
         <p className="font-['DM_Sans'] text-[#5C3D2E] text-sm mb-10 leading-relaxed">
-          We sent a 6-digit code to{' '}
+          We sent a 8-digit code to{' '}
           <span className="font-medium text-[#2C1810]">{email}</span>.
           <br />Enter it below to verify your identity.
         </p>

@@ -249,7 +249,7 @@ export default function PoolDetail() {
       const res = await fetch(`${BASE}/api/contributions/initiate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token}` },
-        body: JSON.stringify({ pool_id: pool.country, amount: finalAmt, frequency, commitment_window: commitWindow, wallet_address: walletUrl }),
+        body: JSON.stringify({ poolId: pool.country, amount: finalAmt, frequency, commitmentWindow: `${commitWindow}M`, donorWalletAddress: walletUrl }),
       })
       const data = await res.json()
       if (data.grantRedirectUrl) window.location.href = data.grantRedirectUrl

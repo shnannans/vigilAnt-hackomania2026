@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import Footer from '../components/Footer'
 import { supabase } from '../lib/supabase'
-import heroImg from '../assets/vigilAnt Transparent Hero.png'
+import heroImg from '../assets/Cricket.png'
 
 /* ─── Mock data (swap for real API calls when Person 3 backend is ready) ─── */
 const MOCK_POOLS = [
