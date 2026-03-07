@@ -1,19 +1,26 @@
 import { useState, useRef, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { supabase, getCurrentProfile } from '../lib/supabase'
+import { supabase } from '../lib/supabase'
+
+async function getCurrentProfile() {
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return null
+  const { data } = await supabase.from('profiles').select('role').eq('id', user.id).single()
+  return data
+}
 
 export default function Verify() {
   const navigate = useNavigate()
-  const [otp, setOtp] = useState(['', '', '', '', '', ''])
-  const [loading, setLoading] = useState(false)
-  const [resending, setResending] = useState(false)
-  const [error, setError] = useState('')
-  const [resent, setResent] = useState(false)
+  const [otp,      setOtp]      = useState(['', '', '', '', '', '', '', ''])  // 8 digits
+  const [loading,  setLoading]  = useState(false)
+  const [resending,setResending]= useState(false)
+  const [error,    setError]    = useState('')
+  const [resent,   setResent]   = useState(false)
   const inputRefs = useRef([])
 
-  const email = sessionStorage.getItem('pendingEmail') || ''
-  const role = sessionStorage.getItem('pendingRole') || 'DONOR'
-  const verifyType = sessionStorage.getItem('verifyType') || 'signup'
+  const email      = sessionStorage.getItem('pendingEmail') || ''
+  const role       = sessionStorage.getItem('pendingRole')  || 'DONOR'
+  const verifyType = sessionStorage.getItem('verifyType')   || 'signup'
 
   useEffect(() => {
     if (!email) navigate('/signup')
@@ -21,22 +28,20 @@ export default function Verify() {
   }, [])
 
   const handleOtpChange = (index, value) => {
-    // Only accept digits
     if (!/^\d*$/.test(value)) return
-
     const newOtp = [...otp]
-    newOtp[index] = value.slice(-1) // take only last char
+    newOtp[index] = value.slice(-1)
     setOtp(newOtp)
 
     // Auto-advance
-    if (value && index < 5) {
+    if (value && index < 7) {
       inputRefs.current[index + 1]?.focus()
     }
 
-    // Auto-submit when all filled
-    if (value && index === 5) {
-      const fullOtp = [...newOtp.slice(0, 5), value.slice(-1)].join('')
-      if (fullOtp.length === 6) handleVerify(fullOtp)
+    // Auto-submit on last digit
+    if (value && index === 7) {
+      const fullOtp = [...newOtp.slice(0, 7), value.slice(-1)].join('')
+      if (fullOtp.length === 8) handleVerify(fullOtp)
     }
   }
 
@@ -47,8 +52,8 @@ export default function Verify() {
   }
 
   const handlePaste = (e) => {
-    const pasted = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6)
-    if (pasted.length === 6) {
+    const pasted = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 8)
+    if (pasted.length === 8) {
       setOtp(pasted.split(''))
       handleVerify(pasted)
     }
@@ -56,7 +61,7 @@ export default function Verify() {
 
   const handleVerify = async (code) => {
     const token = code || otp.join('')
-    if (token.length !== 6) { setError('Enter the 6-digit code from your email'); return }
+    if (token.length !== 8) { setError('Enter the 8-digit code from your email'); return }
 
     setLoading(true)
     setError('')
@@ -70,12 +75,12 @@ export default function Verify() {
     if (verifyError) {
       setError('Invalid or expired code. Try resending.')
       setLoading(false)
-      setOtp(['', '', '', '', '', ''])
+      setOtp(['', '', '', '', '', '', '', ''])
       inputRefs.current[0]?.focus()
       return
     }
 
-    // Clean up session storage
+    // Clean up
     sessionStorage.removeItem('pendingEmail')
     sessionStorage.removeItem('pendingRole')
     sessionStorage.removeItem('verifyType')
@@ -85,7 +90,6 @@ export default function Verify() {
       if (role === 'NGO_ADMIN') navigate('/ngo/register')
       else navigate('/onboarding')
     } else {
-      // Login flow — redirect by actual profile role
       const profile = await getCurrentProfile()
       if (!profile) { navigate('/onboarding'); return }
       if (profile.role === 'NGO_ADMIN') navigate('/ngo/dashboard')
@@ -97,10 +101,10 @@ export default function Verify() {
   const handleResend = async () => {
     setResending(true)
     setError('')
-    await supabase.auth.signInWithOtp({ email })
+    await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: false } })
     setResent(true)
     setResending(false)
-    setOtp(['', '', '', '', '', ''])
+    setOtp(['', '', '', '', '', '', '', ''])
     inputRefs.current[0]?.focus()
     setTimeout(() => setResent(false), 5000)
   }
@@ -125,13 +129,13 @@ export default function Verify() {
           Check your email
         </h1>
         <p className="font-['DM_Sans'] text-[#5C3D2E] text-sm mb-10 leading-relaxed">
-          We sent a 6-digit code to{' '}
+          We sent an 8-digit code to{' '}
           <span className="font-medium text-[#2C1810]">{email}</span>.
           <br />Enter it below to verify your identity.
         </p>
 
-        {/* OTP inputs */}
-        <div className="flex gap-3 mb-6" onPaste={handlePaste}>
+        {/* 8 OTP inputs */}
+        <div className="flex gap-2 mb-6" onPaste={handlePaste}>
           {otp.map((digit, i) => (
             <input
               key={i}
@@ -168,7 +172,7 @@ export default function Verify() {
         {/* Verify button */}
         <button
           onClick={() => handleVerify()}
-          disabled={loading || otp.join('').length < 6}
+          disabled={loading || otp.join('').length !== 8}
           className="w-full py-3.5 rounded-full bg-[#D4A017] text-white font-['DM_Sans'] font-semibold text-sm hover:bg-[#E8C547] hover:text-[#2C1810] transition-all hover:-translate-y-0.5 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none mb-4"
         >
           {loading ? (

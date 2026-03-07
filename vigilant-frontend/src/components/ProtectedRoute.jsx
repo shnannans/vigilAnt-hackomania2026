@@ -1,44 +1,66 @@
 import { useEffect, useState } from 'react'
-import { Navigate } from 'react-router-dom'
-import { getCurrentProfile } from '../lib/supabase'
+import { Navigate, useLocation } from 'react-router-dom'
+import { supabase } from '../lib/supabase'
 
-// Usage:
-// <ProtectedRoute allowedRoles={['DONOR']}><PageComponent /></ProtectedRoute>
-// <ProtectedRoute allowedRoles={['NGO_ADMIN']}><NgoDashboard /></ProtectedRoute>
-// <ProtectedRoute allowedRoles={['PLATFORM_ADMIN']}><AdminConfig /></ProtectedRoute>
-
-export default function ProtectedRoute({ children, allowedRoles = [] }) {
-  const [profile, setProfile] = useState(undefined) // undefined = loading
-  const [loading, setLoading] = useState(true)
+export default function ProtectedRoute({ children, requiredRole }) {
+  const [status, setStatus] = useState('loading') // 'loading' | 'ok' | 'unverified' | 'unauthed' | 'forbidden'
+  const location = useLocation()
 
   useEffect(() => {
-    getCurrentProfile().then(p => {
-      setProfile(p)
-      setLoading(false)
-    })
-  }, [])
+    const check = async () => {
+      const { data: { user } } = await supabase.auth.getUser()
 
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-[#FAF6EF]">
-        <div className="flex flex-col items-center gap-4">
-          <div className="w-8 h-8 border-2 border-[#4A7C59] border-t-transparent rounded-full animate-spin" />
-          <p className="text-[#5C3D2E] font-['DM_Sans']">Loading...</p>
-        </div>
-      </div>
-    )
-  }
+      if (!user) {
+        setStatus('unauthed')
+        return
+      }
 
-  if (!profile) {
-    return <Navigate to="/login" replace />
-  }
+      // Block users who haven't confirmed their email (2FA gate)
+      if (!user.email_confirmed_at) {
+        setStatus('unverified')
+        return
+      }
 
-  if (allowedRoles.length > 0 && !allowedRoles.includes(profile.role)) {
-    // Redirect to appropriate home based on actual role
-    if (profile.role === 'NGO_ADMIN') return <Navigate to="/ngo/dashboard" replace />
-    if (profile.role === 'PLATFORM_ADMIN') return <Navigate to="/admin" replace />
-    return <Navigate to="/" replace />
-  }
+      if (!requiredRole) {
+        setStatus('ok')
+        return
+      }
+
+      // Check role if required
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('role')
+        .eq('id', user.id)
+        .single()
+
+      if (!profile || profile.role !== requiredRole) {
+        setStatus('forbidden')
+        return
+      }
+
+      setStatus('ok')
+    }
+
+    check()
+  }, [requiredRole])
+
+  if (status === 'loading') return (
+    <div className="min-h-screen flex items-center justify-center bg-[#FAF6EF]">
+      <div className="w-8 h-8 border-2 border-[#4A7C59] border-t-transparent rounded-full animate-spin" />
+    </div>
+  )
+
+  if (status === 'unauthed') return (
+    <Navigate to="/login" state={{ from: location.pathname }} replace />
+  )
+
+  if (status === 'unverified') return (
+    <Navigate to="/verify" replace />
+  )
+
+  if (status === 'forbidden') return (
+    <Navigate to="/" replace />
+  )
 
   return children
 }
